@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tebak Suara Misterius</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4338ca;
+            --bg-dark: #0f172a;
+            --bg-card: #1e293b;
+            --text-light: #f8fafc;
+            --text-gray: #94a3b8;
+            --success: #22c55e;
+            --error: #ef4444;
+            --font-main: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: var(--font-main);
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        /* Container Utama */
+        .game-container {
+            background-color: var(--bg-card);
+            width: 100%;
+            max-width: 500px;
+            border-radius: 24px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            position: relative;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        /* Header & Progress */
+        .header {
+            padding: 24px;
+            background: linear-gradient(to right, rgba(99, 102, 241, 0.1), transparent);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .score-badge {
+            background: rgba(99, 102, 241, 0.2);
+            color: #818cf8;
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+
+        .progress-container {
+            height: 6px;
+            background: #334155;
+            width: 100%;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), #a855f7);
+            width: 0%;
+            transition: width 0.5s ease-out;
+            border-radius: 0 4px 4px 0;
+        }
+
+        /* Area Audio Visualizer */
+        .audio-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 20px;
+            position: relative;
+        }
+
+        .play-btn {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 15px -3px rgba(99, 102, 241, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+            z-index: 10;
+        }
+
+        .play-btn:active {
+            transform: scale(0.95);
+        }
+
+        .play-btn svg {
+            width: 40px;
+            height: 40px;
+            fill: white;
+            margin-left: 6px; /* Optically center play icon */
+        }
+
+        /* Animasi Gelombang Suara */
+        .visualizer {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            height: 60px;
+            position: absolute;
+            z-index: 1;
+            opacity: 0.5;
+        }
+
+        .bar {
+            width: 8px;
+            background: var(--primary);
+            border-radius: 99px;
+            animation: none;
+            height: 10px;
+        }
+
+        .playing .bar {
+            animation: bounce 1s infinite ease-in-out;
+        }
+
+        .playing .play-btn {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes bounce {
+            0%, 100% { height: 10px; opacity: 0.5; }
+            50% { height: 60px; opacity: 1; }
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(99, 102, 241, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+        }
+
+        .instruction {
+            margin-top: 20px;
+            color: var(--text-gray);
+            font-size: 0.9rem;
+            text-align: center;
+        }
+
+        /* Area Jawaban */
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            padding: 24px;
+        }
+
+        .option-btn {
+            background: #334155;
+            border: 2px solid transparent;
+            color: white;
+            padding: 16px;
+            border-radius: 16px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .option-btn:hover:not(:disabled) {
+            background: #475569;
+            transform: translateY(-2px);
+        }
+
+        /* State Jawaban */
+        .option-btn.correct {
+            background: rgba(34, 197, 94, 0.2);
+            border-color: var(--success);
+            color: var(--success);
+        }
+
+        .option-btn.wrong {
+            background: rgba(239, 68, 68, 0.2);
+            border-color: var(--error);
+            color: var(--error);
+            animation: shake 0.5s;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        /* Halaman Selesai */
+        .game-over {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 40px;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            background: var(--bg-card);
+            z-index: 50;
+        }
+
+        .game-over h2 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            color: var(--primary);
+        }
+
+        .final-score {
+            font-size: 3rem;
+            font-weight: bold;
+            margin: 20px 0;
+        }
+
+        .restart-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 32px;
+            border-radius: 50px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        .restart-btn:hover {
+            background: var(--primary-dark);
+        }
+
+        /* Responsif untuk Mobile */
+        @media (max-width: 480px) {
+            .options-grid {
+                grid-template-columns: 1fr; /* Stack buttons on small screens */
+            }
+            .play-btn {
+                width: 80px;
+                height: 80px;
+            }
+            .final-score {
+                font-size: 2.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <!-- Progress Bar -->
+        <div class="progress-container">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+
+        <!-- Header -->
+        <div class="header">
+            <div>
+                <h3 style="margin-bottom: 4px;">Tebak Suara</h3>
+                <span id="questionCounter" style="color: var(--text-gray); font-size: 0.8rem;">Soal 1/5</span>
+            </div>
+            <div class="score-badge">
+                Skor: <span id="currentScore">0</span>
+            </div>
+        </div>
+
+        <!-- Game Area -->
+        <div id="gameArea">
+            <div class="audio-section" id="audioSection">
+                <!-- Visualizer Bars -->
+                <div class="visualizer">
+                    <div class="bar" style="animation-delay: 0s;"></div>
+                    <div class="bar" style="animation-delay: 0.1s;"></div>
+                    <div class="bar" style="animation-delay: 0.2s;"></div>
+                    <div class="bar" style="animation-delay: 0.3s;"></div>
+                    <div class="bar" style="animation-delay: 0.4s;"></div>
+                    <div class="bar" style="animation-delay: 0.5s;"></div>
+                </div>
+
+                <!-- Play Button -->
+                <button class="play-btn" id="playBtn" onclick="playSound()">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+                </button>
+
+                <p class="instruction">Ketuk tombol untuk mendengar suara misterius</p>
+            </div>
+
+            <div class="options-grid" id="optionsGrid">
+                <!-- Options injected by JS -->
+            </div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div class="game-over" id="gameOverScreen">
+            <h2 id="endTitle">Luar Biasa!</h2>
+            <p style="color: var(--text-gray);">Skor Akhir Kamu</p>
+            <div class="final-score" id="finalScoreDisplay">0</div>
+            <p id="feedbackText" style="margin-bottom: 30px;">Kamu pendengar yang hebat.</p>
+            <button class="restart-btn" onclick="initGame()">Main Lagi</button>
+        </div>
+    </div>
+
+    <script>
+        // Data Soal (Menggunakan Teks untuk simulasi suara via SpeechSynthesis)
+        // Dalam aplikasi nyata, 'soundSrc' bisa diganti URL file .mp3
+        const gameData = [
+            {
+                id: 1,
+                soundText: "Miooooong", // Simulasi suara Kucing
+                answer: "Kucing",
+                options: ["Anjing", "Kucing", "Harimau", "Burung"]
+            },
+            {
+                id: 2,
+                soundText: "Wiiiiuu wiiiiuuu wiiiiuuu", // Simulasi Sirine
+                answer: "Ambulans",
+                options: ["Polisi", "Pemadam Kebakaran", "Ambulans", "Alarm Mobil"]
+            },
+            {
+                id: 3,
+                soundText: "Jes gujes gujes, tuuut tuuut", // Simulasi Kereta
+                answer: "Kereta Api",
+                options: ["Bus", "Pesawat", "Kapal Laut", "Kereta Api"]
+            },
+            {
+                id: 4,
+                soundText: "Mbeeeeee", // Simulasi Kambing
+                answer: "Kambing",
+                options: ["Sapi", "Kuda", "Kambing", "Domba"]
+            },
+            {
+                id: 5,
+                soundText: "Dor dor dor", // Simulasi Kembang Api/Senjata
+                answer: "Kembang Api",
+                options: ["Balon Meletus", "Petir", "Drum", "Kembang Api"]
+            },
+             {
+                id: 6,
+                soundText: "Kukuruyuuuuk", // Ayam
+                answer: "Ayam Jago",
+                options: ["Bebek", "Angsa", "Ayam Jago", "Burung Hantu"]
+            },
+            {
+                id: 7,
+                soundText: "Tik tik tik tik", // Hujan
+                answer: "Hujan",
+                options: ["Air Keran", "Hujan", "Jam Dinding", "Langkah Kaki"]
+            },
+            {
+                id: 8,
+                soundText: "Ha ha ha ha ha", // Tertawa
+                answer: "Tertawa",
+                options: ["Menangis", "Batuk", "Bersin", "Tertawa"]
+            }
+        ];
+
+        // Konfigurasi Game
+        let currentQuestions = [];
+        let currentIndex = 0;
+        let score = 0;
+        let isAnswering = false;
+        let isPlayingAudio = false;
+
+        // Synth untuk suara
+        const synth = window.speechSynthesis;
+
+        // Selektor DOM
+        const playBtn = document.getElementById('playBtn');
+        const audioSection = document.getElementById('audioSection');
+        const optionsGrid = document.getElementById('optionsGrid');
+        const progressBar = document.getElementById('progressBar');
+        const currentScoreEl = document.getElementById('currentScore');
+        const questionCounterEl = document.getElementById('questionCounter');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const gameArea = document.getElementById('gameArea');
+
+        // Init Game
+        function initGame() {
+            // Reset State
+            score = 0;
+            currentIndex = 0;
+            currentScoreEl.innerText = score;
+            gameOverScreen.style.display = 'none';
+            gameArea.style.opacity = '1';
+            
+            // Acak Soal dan ambil 5 saja agar game tidak terlalu panjang
+            currentQuestions = [...gameData].sort(() => 0.5 - Math.random()).slice(0, 5);
+            
+            loadQuestion();
+        }
+
+        // Load Pertanyaan
+        function loadQuestion() {
+            isAnswering = true;
+            isPlayingAudio = false;
+            stopVisualizer();
+
+            // Update UI Header
+            const progressPercent = (currentIndex / currentQuestions.length) * 100;
+            progressBar.style.width = `${progressPercent}%`;
+            questionCounterEl.innerText = `Soal ${currentIndex + 1}/${currentQuestions.length}`;
+
+            // Render Options
+            const currentQ = currentQuestions[currentIndex];
+            optionsGrid.innerHTML = ''; // Clear lama
+
+            // Acak posisi pilihan jawaban
+            const shuffledOptions = [...currentQ.options].sort(() => 0.5 - Math.random());
+
+            shuffledOptions.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.innerText = opt;
+                btn.onclick = () => checkAnswer(opt, btn);
+                optionsGrid.appendChild(btn);
+            });
+        }
+
+        // Logika Play Sound (Menggunakan SpeechSynthesis agar jalan tanpa file eksternal)
+        function playSound() {
+            if (isPlayingAudio) return; // Mencegah spam klik
+
+            const text = currentQuestions[currentIndex].soundText;
+            const utterThis = new SpeechSynthesisUtterance(text);
+            
+            // Mengatur properti suara agar sedikit unik
+            utterThis.pitch = 1.2; 
+            utterThis.rate = 0.9;
+            utterThis.volume = 1;
+
+            // Event saat mulai dan selesai
+            utterThis.onstart = () => {
+                isPlayingAudio = true;
+                startVisualizer();
+            };
+
+            utterThis.onend = () => {
+                isPlayingAudio = false;
+                stopVisualizer();
+            };
+
+            synth.cancel(); // Stop suara sebelumnya jika ada
+            synth.speak(utterThis);
+        }
+
+        // Efek Visualizer
+        function startVisualizer() {
+            audioSection.classList.add('playing');
+        }
+
+        function stopVisualizer() {
+            audioSection.classList.remove('playing');
+        }
+
+        // Cek Jawaban
+        function checkAnswer(selectedAnswer, btnElement) {
+            if (!isAnswering) return;
+            isAnswering = false; // Mencegah klik ganda
+
+            const correctAnswer = currentQuestions[currentIndex].answer;
+            const allButtons = document.querySelectorAll('.option-btn');
+
+            if (selectedAnswer === correctAnswer) {
+                // Jawaban Benar
+                btnElement.classList.add('correct');
+                score += 20; // Poin per soal
+                currentScoreEl.innerText = score;
+                playFeedbackTone('correct');
+            } else {
+                // Jawaban Salah
+                btnElement.classList.add('wrong');
+                playFeedbackTone('wrong');
+                
+                // Highlight jawaban yang benar
+                allButtons.forEach(btn => {
+                    if (btn.innerText === correctAnswer) {
+                        btn.classList.add('correct');
+                    }
+                });
+            }
+
+            // Lanjut ke soal berikutnya setelah delay
+            setTimeout(() => {
+                currentIndex++;
+                if (currentIndex < currentQuestions.length) {
+                    loadQuestion();
+                } else {
+                    finishGame();
+                }
+            }, 1500);
+        }
+
+        // Tone Feedback simpel (Beep)
+        function playFeedbackTone(type) {
+            // Kita bisa menggunakan Web Audio API untuk nada sederhana
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            const ctx = new AudioContext();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            if (type === 'correct') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.3);
+            } else {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(100, ctx.currentTime + 0.2);
+                gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.3);
+            }
+        }
+
+        // Selesai Game
+        function finishGame() {
+            progressBar.style.width = '100%';
+            gameOverScreen.style.display = 'flex';
+            
+            // Animasi fade in
+            gameOverScreen.style.opacity = '0';
+            setTimeout(() => gameOverScreen.style.opacity = '1', 50);
+
+            const finalScoreDisplay = document.getElementById('finalScoreDisplay');
+            const endTitle = document.getElementById('endTitle');
+            const feedbackText = document.getElementById('feedbackText');
+            
+            // Animasi angka skor naik
+            let currentDisplayScore = 0;
+            const interval = setInterval(() => {
+                if(currentDisplayScore < score) {
+                    currentDisplayScore++;
+                    finalScoreDisplay.innerText = currentDisplayScore;
+                } else {
+                    finalScoreDisplay.innerText = score;
+                    clearInterval(interval);
+                }
+            }, 20);
+
+            // Pesan berdasarkan skor
+            if (score === 100) {
+                endTitle.innerText = "Sempurna!";
+                feedbackText.innerText = "Telinga kamu sangat tajam!";
+            } else if (score >= 60) {
+                endTitle.innerText = "Hebat!";
+                feedbackText.innerText = "Usaha yang bagus, hampir sempurna.";
+            } else {
+                endTitle.innerText = "Coba Lagi?";
+                feedbackText.innerText = "Jangan menyerah, coba dengarkan lebih teliti.";
+            }
+        }
+
+        // Mulai game saat load
+        initGame();
+
+    </script>
+</body>
+</html>
